@@ -23,7 +23,9 @@ class Publication(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.enterContext(contextlib.chdir(directory.name))
-        self.app = registry.registry()["rs-notes"]
+        self.app = dict(package="rs-notes", repository="T3-project/rs_notes", repository_id=123,
+                        architecture="x86_64", enabled=True, channel="rolling", format="pkg.tar.zst")
+        self.enterContext(patch.object(sync, "registry", return_value={"rs-notes": self.app}))
 
     def test_registry(self):
         path = Path("apps")
@@ -98,6 +100,24 @@ class Publication(unittest.TestCase):
                 self.assertEqual(download.call_count, count * 2)
                 self.assertEqual(fetch.call_count, int(n == 7))
                 self.assertEqual(plan["new"], n == 7)
+
+    def test_update_keeps_other_application(self):
+        other = dict(self.app, package="other", repository="T3-project/other", repository_id=456)
+        apps = {"rs-notes": self.app, "other": other}
+        Path("apps").write_text(json.dumps(list(apps.values())))
+        self.assertEqual(registry.registry(Path("apps")), apps)
+        old = dict(version="1.0.0.1-1", sha256="a" * 64)
+        new = dict(version="1.0.0.2-1", sha256="b" * 64)
+        with patch.object(sync, "registry", return_value=apps), patch.object(sync, "history", return_value={}), \
+                patch.object(sync, "previous", return_value=[(old, {})]), \
+                patch.object(sync, "source", side_effect=[({}, new), ({}, old)]), \
+                patch.object(sync, "fetch") as fetch, patch.object(sync, "download") as download:
+            sync.prepare()
+            fetch.assert_called_once_with(self.app, {}, new)
+            download.assert_any_call(sync.CENTRAL, {}, registry.filename("other", old["version"]))
+            plan = json.loads(Path("work/plan.json").read_text())
+            self.assertEqual(plan["other"], dict(current=old, new=False, old=[old]))
+            self.assertEqual(plan["rs-notes"], dict(current=new, new=True, old=[old]))
 
     def test_competing_publications(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/publish.yml").read_text())

@@ -99,16 +99,21 @@ check_config() {
 check_config "$tmp/proposed" || fail 'Conflicting or included repository. Check pacman.conf manually.'
 keyring=$(pacman-conf GPGDir)
 trusted() {
-  "${root[@]}" gpg --batch --no-permission-warning --homedir "$keyring" --with-colons --list-keys "$pin" 2>/dev/null |
+  "$@" gpg --batch --no-auto-check-trustdb --lock-never --no-permission-warning \
+    --homedir "$keyring" --with-colons --list-keys "$pin" 2>/dev/null |
     awk -F: -v pin="$pin" '$1=="pub"{valid=($2=="f" || $2=="u")} valid && $1=="fpr"{ok=($10==pin); valid=0} END{exit !ok}'
 }
 if ! trusted; then
-  confirm 'Trust this fingerprint for package signing?' || fail 'Trust declined'
-  "${root[@]}" pacman-key --add "$tmp/public.asc"
-  "${root[@]}" pacman-key --lsign-key "$pin"
-  trusted || fail 'Key is not fully trusted'
+  if (( EUID )); then sudo -v || fail 'Cannot access Pacman keyring via sudo'; fi
+  if ! trusted "${root[@]}"; then
+    confirm 'Trust this fingerprint for package signing?' || fail 'Trust declined'
+    "${root[@]}" pacman-key --add "$tmp/public.asc"
+    "${root[@]}" pacman-key --lsign-key "$pin"
+    trusted "${root[@]}" || fail 'Key is not fully trusted'
+  fi
 fi
 if ! cmp -s "$conf" "$tmp/proposed"; then
+  if (( EUID )); then sudo -v || fail 'Cannot update pacman.conf via sudo'; fi
   # Lock, compare against the original, and replace atomically on the same filesystem.
   "${root[@]}" bash -eu -s -- "$tmp/original" "$tmp/proposed" <<'ROOT'
 conf=/etc/pacman.conf
