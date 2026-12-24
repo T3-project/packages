@@ -1,0 +1,7 @@
+__pycache__/
+*.pkg.tar.*
+work/
+site/
+*.gpg
+*.key
+.env

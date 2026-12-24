@@ -1,0 +1,55 @@
+# Vận hành CI/CD
+
+## Thiết lập
+
+1. Cho phép GitHub Actions, bảo vệ main và review thay đổi workflow, scripts, khóa và registry. Chọn **Settings → Pages → Source → GitHub Actions**. Giới hạn environment github-pages ở nhánh main theo [hướng dẫn Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+2. Cấu hình [hai signing secrets](SIGNING.md) tại packages. Kiểm tra workflow **Validate**. Không đặt token ghi chéo repository.
+3. Chỉ sau khi được phép phát hành, đặt repository variable `T3_PUBLISH=true`. Việc này cho phép cả lịch tự động. Chạy **Actions → T3 Arch repository → Run workflow** trên main. Tránh bật biến nếu chưa muốn phát hành. Tắt biến để ngăn các lượt mới, kiểm tra riêng lượt đang chạy.
+4. Kiểm tra Releases, job Pages và các bước [xác nhận HTTPS](MIGRATION.md). Sau khi cập nhật installer, tài liệu trên Pages hoặc registry mà version giữ nguyên, chạy thủ công để dựng lại snapshot.
+
+| Job | Quyền | Mục đích |
+| --- | --- | --- |
+| Validate / test | contents read | PR và main, actionlint, ShellCheck, registry, fingerprint, unittest. Không nhận signing secrets. |
+| synchronize | contents read | Chạy phút 17 và 47 UTC mỗi giờ hoặc thủ công. Đọc release, kiểm tra gói ngoại tuyến, ký và đóng gói snapshot. |
+| publish | contents write | Tạo Release mới, xác nhận digest. |
+| pages | contents read, pages write, id-token write | Kiểm tra trạng thái rồi deploy một artifact hoàn chỉnh. |
+
+Các action ghim theo commit. Image Arch ghim theo digest, cập nhật package bằng pacman -Syu trong image. Dockerfile dùng pacman -Qo kiểm tra nguồn công cụ, gồm repo-add và vercmp từ pacman, cmp từ diffutils, bsdtar từ libarchive, gpg từ gnupg và sha256sum từ coreutils. Lịch có thể trễ. [Concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) cho phép một lượt chạy và một lượt chờ, thay lượt chờ cũ bằng lượt mới. Lượt mới tự đọc lại nguồn. Không đổi concurrency group khi còn lượt cũ.
+
+## Kiểm tra trước khi ký
+
+Chạy [validation](../README.md) và các lệnh sau ở checkout sạch có gh đã đăng nhập và Python 3.11 trở lên. Dùng thư mục tạm để tách dữ liệu tải về. Lệnh prepare chỉ đọc GitHub.
+
+```bash
+src=$PWD
+scratch=$(mktemp -d)
+(
+  cd "$scratch" || exit
+  python3 -B "$src/.github/scripts/sync.py" prepare
+  docker run --rm --network none -v "$src:/src:ro" -v "$scratch/work:/src/work:ro" t3 python -B .github/scripts/snapshot.py check
+)
+```
+
+Trước lần phát hành đầu tiên, khi chỉ có rs-notes và rolling vẫn chứa chữ ký cũ, có thể dựng snapshot thử từ đúng chữ ký đó. Không gắn thư mục hệ thống host vào container. Bước pacman-key --init khởi tạo keyring Pacman nội bộ của container.
+
+```bash
+gh release download rolling -R T3-project/rs_notes -p "$(basename "$scratch"/work/*.zst).sig" -D "$scratch/work"
+docker run --rm -v "$src:/src:ro" -v "$scratch/work:/fixture:ro" t3 bash -ec '
+  cd /root
+  cp -r /fixture work
+  python -B /src/.github/scripts/snapshot.py build
+  pacman-key --init
+  pacman-key --populate archlinux
+  T3_DISPOSABLE=yes bash /src/tests/arch.sh
+'
+```
+
+Test dùng bản sao file để mô phỏng curl, HTTP loopback cho Pacman và gói local thấp hơn cho nâng cấp. Không thay thế kiểm thử production. Chỉ chạy tests/arch.sh trong container dùng một lần vì nó sửa pacman.conf và cài, gỡ ứng dụng ở đó.
+
+## Xử lý lỗi
+
+- **Source mismatch, stale hoặc run chưa thành công**. Kiểm tra tag, SHA, tên release, [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs) và quyền đọc repo. Chờ run hoàn tất. Nếu nhánh đã tiến, phát hành từ HEAD mới.
+- **Checksum, key hoặc metadata sai**. Dừng và kiểm tra nguồn, [digest của asset](https://docs.github.com/en/rest/releases/assets), file và fingerprint. Nếu đã phát hành, sửa lỗi dưới version cao hơn.
+- **Gián đoạn upload**. Kiểm tra draft và các asset đã ghi. Không tự xóa hoặc ghi đè. Chủ dự án cần kiểm tra, khôi phục đúng cặp asset và JSON trước khi chạy lại. Release hoàn chỉnh được dùng lại.
+- **Pages lỗi sau khi lưu Release**. Kiểm tra Source, quyền và environment. Lịch bỏ qua khi không đổi version. Chạy lại toàn workflow thủ công trên HEAD để phục hồi từ Releases, cả khi artifact đã hết hạn.
+- **Database lỗi hoặc thiếu lịch sử**. Giữ Pages cũ. Kiểm tra từng tag, metadata, cặp gói và chữ ký. Khôi phục đúng byte từ backup đã xác minh. Không reset lịch sử hoặc bỏ qua lỗi. Nếu thay đổi mã gây lỗi, revert qua PR rồi chạy thủ công.

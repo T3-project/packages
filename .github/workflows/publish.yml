@@ -1,0 +1,114 @@
+name: T3 Arch repository
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: t3-publication
+  cancel-in-progress: false
+
+jobs:
+  synchronize:
+    if: github.repository == 'T3-project/packages' && github.ref == 'refs/heads/main' && vars.T3_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      bundle: ${{ steps.snapshot.outputs.bundle }}
+      artifact: ${{ steps.snapshot.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve allowlisted rolling releases and recover signed history
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B .github/scripts/sync.py prepare
+          EXPECTED=$(cat work/before) python3 -B .github/scripts/sync.py guard
+      - name: Validate every package offline
+        if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        id: snapshot
+        run: |
+          docker build -t t3 .github/scripts
+          docker run --rm --network none -v "$PWD:/src:ro" t3 python -B .github/scripts/snapshot.py check
+          echo "bundle=history-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "artifact=t3-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Sign validated packages with the existing key
+        if: steps.snapshot.outputs.artifact
+        env:
+          ARCH_GPG_PRIVATE_KEY: ${{ secrets.ARCH_GPG_PRIVATE_KEY }}
+          ARCH_GPG_PASSPHRASE: ${{ secrets.ARCH_GPG_PASSPHRASE }}
+        run: bash .github/scripts/sign.sh
+      - name: Verify every signature and both indexes
+        if: steps.snapshot.outputs.artifact
+        run: |
+          mkdir site
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/site:/src/site" \
+            t3 python -B .github/scripts/snapshot.py build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.snapshot.outputs.artifact
+        with:
+          name: ${{ steps.snapshot.outputs.artifact }}
+          path: site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.snapshot.outputs.artifact
+        with:
+          name: ${{ steps.snapshot.outputs.bundle }}
+          path: work/
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+
+  publish:
+    needs: synchronize
+    if: needs.synchronize.outputs.bundle && vars.T3_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      state: ${{ steps.archive.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.synchronize.outputs.bundle }}
+          path: work
+      - name: Append new versions to GitHub Releases
+        id: archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/sync.py archive
+
+  pages:
+    needs: [synchronize, publish]
+    if: needs.publish.outputs.state && vars.T3_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reject stale commits and partial reruns
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.publish.outputs.state }}
+        run: python3 -B .github/scripts/sync.py guard
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deploy
+        with:
+          artifact_name: ${{ needs.synchronize.outputs.artifact }}

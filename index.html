@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T3 Packages · T3 Project</title>
+<style>
+:root {color-scheme:light dark; font: 110%/1.6 system-ui; --accent:light-dark(#145d68,#82e0d7)}
+body {max-width:46rem; margin:auto; padding:clamp(1rem,6vw,5rem) 1.2rem}
+a, header {color:var(--accent)}
+header {font-weight:700; letter-spacing:.09em}
+h1 {font-size:clamp(2rem,6vw,3.5rem); margin:.25em 0}
+h2 {font-size:1.2rem; margin-top:2rem}
+pre {overflow:auto; padding:1rem; background:light-dark(#edf5f5,#1c3035); border-radius:.5rem}
+code {overflow-wrap:anywhere}
+</style>
+<header>T3 Project</header>
+<main>
+<h1>T3 Packages</h1>
+<p>Kho rolling cho Arch Linux · x86_64</p>
+<ul><!-- applications --></ul>
+<h2>Thêm kho một lần</h2>
+<p>Tải và đọc script trước khi chạy. Kiểm tra fingerprint qua kênh độc lập trước khi tin cậy khóa.</p>
+<pre>curl -fsSLo /tmp/t3-install.sh https://t3-project.github.io/packages/install.sh
+less /tmp/t3-install.sh
+bash /tmp/t3-install.sh</pre>
+<p>Chọn ứng dụng để cài cùng lần cập nhật hệ thống.</p>
+<pre>sudo pacman -Syu <!-- example --></pre>
+<h2><a href="keys/t3.asc">Khóa công khai OpenPGP</a></h2>
+<code>EB2A222EDC43DDBF276A0DAF99BBEA16A5241423</code>
+<p><a href="https://github.com/T3-project/packages/blob/main/docs/ARCH_INSTALL.md">Hướng dẫn cài đặt</a> ·
+<a href="https://github.com/T3-project/packages/blob/main/docs/MIGRATION.md">Chuyển kho</a></p>
+</main>
+</html>
