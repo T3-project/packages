@@ -1,0 +1,12 @@
+[
+  {
+    "package": "rs-notes",
+    "repository": "T3-project/rs_notes",
+    "repository_id": 1483866282,
+    "architecture": "x86_64",
+    "channel": "rolling",
+    "format": "pkg.tar.zst",
+    "enabled": true,
+    "bootstrap_sha256": "87177a9d08126c6fae10523a6ff2fd7764cd487ae97db552ad1a75d9ff98e1f8"
+  }
+]

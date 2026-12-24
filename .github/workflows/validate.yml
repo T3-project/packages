@@ -1,0 +1,29 @@
+name: Validate
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t t3 .github/scripts
+      - name: Lint and exercise publication without signing secrets
+        run: |
+          docker run --rm -v "$PWD:/src:ro" t3 bash -ec '
+            pacman -S --needed --noconfirm actionlint shellcheck python-yaml
+            actionlint .github/workflows/*.yml
+            shellcheck install.sh .github/scripts/*.sh tests/*.sh
+            python -B .github/scripts/snapshot.py config
+            python -B -m unittest discover -s tests -v
+          '
