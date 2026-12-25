@@ -153,6 +153,8 @@ def warn(name, reason, retained):
 
 def resolve(name, app, records):
     previous_item = records[0][0] if records else None
+    if app.get("paused"):
+        return previous_item, False
     try:
         release, item = source(app)
         if item != previous_item:
