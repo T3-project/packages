@@ -20,24 +20,52 @@ Bảng đối chiếu phiên bản Balanced mới nhất với lockfile npm và 
 | unverified | Kiểm tra khả năng truy cập, phản hồi API, hạn mức và cấu trúc lockfile. |
 | paused | Dừng ở bản đã ký theo yêu cầu của chủ dự án. |
 
+## Kiểm tra đường gửi sự kiện
+
+Dùng tài khoản quản trị có quyền đọc danh sách cài đặt GitHub Apps của tổ chức và biến Actions cấp repo. Từ thư mục packages chạy lệnh chỉ đọc sau.
+
+```sh
+python3 -B .github/scripts/fleet.py --automation
+```
+
+Bảng đầu kiểm tra phiên bản. Bảng sau đối chiếu công tắc xuất bản, Client ID cấp repo, quyền được cấp cho từng App và bước gửi thông báo của bản Arch đang phục vụ. Kiểm tra cả hai bảng, kể cả khi gói hiện tại đã khớp nhờ cron. Lệnh trả mã khác 0 nếu phát hiện lỗi hoặc thiếu bằng chứng. Công cụ không in giá trị biến, không yêu cầu token mới và không phát sự kiện.
+
+| Kết quả | Cách đọc |
+| --- | --- |
+| enabled, disabled | `T3_PUBLISH` trong packages phải bằng `true` để xuất bản. |
+| missing, installation-not-found | Thiếu biến cấp repo hoặc Client ID không khớp một App đã cài vào tổ chức. |
+| wrong-account-or-suspended, all-repositories, unexpected-permissions | Rà tài khoản, tình trạng cài đặt, phạm vi repo và quyền theo bảng bên dưới. |
+| shared-roles, policy-limit | Hai vai trò dùng chung Client ID hoặc số workflow cần tin cậy đã vượt giới hạn của một App. |
+| configured | Client ID, trạng thái cài đặt, chế độ chọn repo và quyền khớp. Vẫn phải xác nhận danh sách repo đích và thử chính sách OIDC bằng workflow thật. |
+| sent, skipped | Đã gọi thành công hoặc đã bỏ qua bước gửi trong lần thử mới nhất của Notify ứng với commit đang phân phối. Sau khi sửa quyền, kết quả của lần cũ vẫn giữ nguyên tới khi chạy lại. Xem thêm lượt nhận bên packages. |
+| unverified, no-matching-run, no-deployed-commit | Thiếu quyền đọc, API lỗi, không có bước gửi đúng tên, không tìm thấy run đúng commit hoặc chưa có bản trên Pages. Kiểm tra lịch sử Actions trước khi kết luận. |
+
 ## Cấp quyền cho hai luồng
 
-Tạo hai [GitHub Apps riêng của tổ chức](https://github.com/organizations/T3-project/settings/apps/new). Chọn chỉ cài trên T3-project, tắt webhook không dùng. Chọn cài vào đúng repo đích và cấu hình [workload federation cho GitHub Actions](https://github.com/actions/create-github-app-token/tree/acaece7d8da19e4b5d04e168913c70a76932682e#create-a-token-using-github-actions-oidc). Dùng OIDC để đổi danh tính của đúng workflow lấy token cài đặt ngắn hạn. Các job tương ứng khai báo id-token write.
+Đăng ký hai GitHub Apps riêng thuộc T3-project. Hai liên kết trong bảng mở [biểu mẫu điền trước](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-using-url-parameters). Kiểm tra quyền, chọn **Only on this account**, tắt webhook rồi chọn **Install App** và **Only select repositories**. Để bắt đầu với Notes, chỉ chọn các repo trong bảng. Quyền Metadata chỉ đọc được GitHub cấp tự động.
 
-| App | Cài vào repo đích | Quyền cần ghi | Repo đặt biến Client ID |
+| Biểu mẫu | Cài vào repo đích | Quyền cần ghi | Repo đặt biến Client ID |
 | --- | --- | --- | --- |
-| Điều phối | packages và các ứng dụng nhận SDK | Actions | T3_APP_CLIENT_ID trong pleiadesUIKit và từng app gửi thông báo |
-| Cập nhật | Chỉ các ứng dụng tham gia cập nhật | Contents, Pull requests | T3_UPDATER_CLIENT_ID trong từng app |
+| [T3 Project Dispatch](https://github.com/organizations/T3-project/settings/apps/new?name=T3%20Project%20Dispatch&url=https%3A%2F%2Fgithub.com%2FT3-project%2Fpackages&public=false&webhook_active=false&actions=write) | packages và rs_notes | Actions | T3_APP_CLIENT_ID trong pleiadesUIKit và rs_notes |
+| [T3 Project SDK Updater](https://github.com/organizations/T3-project/settings/apps/new?name=T3%20Project%20SDK%20Updater&url=https%3A%2F%2Fgithub.com%2FT3-project%2FpleiadesUIKit&public=false&webhook_active=false&contents=write&pull_requests=write) | rs_notes | Contents, Pull requests | T3_UPDATER_CLIENT_ID trong rs_notes |
 
-Giới hạn chính sách tin cậy theo tổ chức, repo nguồn, ref refs/heads/main và workflow_ref đầy đủ. Tạo các quy tắc riêng, tránh ghép sai cặp nguồn và workflow.
+Trong Settings của tổ chức, vào **Developer settings → Registered GitHub Apps → Edit → Credentials → Workload federation → New policy**. Chọn GitHub Actions, giữ issuer mặc định, nhánh `main` và **Selected events**. Mỗi hàng dưới là một chính sách riêng. Chọn repo nguồn và nhập đường dẫn tệp vào hai trường tương ứng. Workflow khớp chính sách có thể [đổi danh tính OIDC lấy token ngắn hạn](https://github.com/actions/create-github-app-token/tree/acaece7d8da19e4b5d04e168913c70a76932682e#create-a-token-using-github-actions-oidc).
 
-| App | Workflow được tin cậy | Sự kiện |
-| --- | --- | --- |
-| Điều phối | T3-project/pleiadesUIKit/.github/workflows/notify-consumers.yml@refs/heads/main | workflow_run, workflow_dispatch |
-| Điều phối | T3-project/rs_notes/.github/workflows/notify-packages.yml@refs/heads/main | workflow_run |
-| Cập nhật | T3-project/rs_notes/.github/workflows/update-sdk.yml@refs/heads/main | workflow_dispatch, schedule |
+| App | Repo nguồn | Tệp workflow | Sự kiện |
+| --- | --- | --- | --- |
+| Dispatch | T3-project/pleiadesUIKit | `.github/workflows/notify-consumers.yml` | workflow_run, workflow_dispatch |
+| Dispatch | T3-project/rs_notes | `.github/workflows/notify-packages.yml` | workflow_run |
+| SDK Updater | T3-project/rs_notes | `.github/workflows/update-sdk.yml` | workflow_dispatch, schedule |
 
-Với app mới, bổ sung repo tương ứng và rà quyền trên từng workflow. Không cấp quyền sửa mã ở packages cho bot cập nhật. Bảo vệ main, workflow phát hành và registry. Không lưu PAT cá nhân, khóa App hay bản sao khóa GPG trong app. Khi mở rộng ra nhiều nhóm duy trì mã, tách App điều phối theo ranh giới tin cậy để từng nhóm chỉ có quyền ở đích cần thiết.
+Bảo vệ main, workflow phát hành và registry. Không cấp quyền sửa mã ở packages cho bot cập nhật. Không lưu PAT cá nhân, khóa App hay bản sao khóa GPG trong app.
+
+### Khi có thêm ứng dụng
+
+[GitHub giới hạn mỗi App ở 10 chính sách](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/creating-a-workload-federation-policy-for-a-github-app). Mỗi chính sách khớp một workflow cấp cao nhất của một repo trên một nhánh. Workflow được tin cậy có thể yêu cầu mọi quyền của App đã cài. Hai App trên đủ cho SDK và tối đa 9 ứng dụng cùng nhóm tin cậy nếu không có thêm chính sách nào.
+
+Khi vượt ngưỡng hoặc tách nhóm duy trì, dành một Dispatch cho SDK gửi tới các repo nhận SDK. Chia các repo gửi thông báo về packages thành nhóm tối đa 10, mỗi nhóm có một Dispatch chỉ cài trên packages. Tương tự, tạo SDK Updater riêng cho từng nhóm tối đa 10 ứng dụng và chỉ cài vào các repo của nhóm đó. Đặt Client ID theo từng repo nguồn. Các nhóm vẫn dùng chung một kho Pacman.
+
+### Cấu hình biến
 
 Sau khi cài và thiết lập chính sách, đặt hai Client ID công khai dưới dạng repository variables. Thay hai Client ID mẫu bằng thông tin thật.
 
