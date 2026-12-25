@@ -1,4 +1,5 @@
 """Only read from configured repositories. Never execute release content."""
+import catalog
 import deployed
 import hashlib
 import json
@@ -151,7 +152,71 @@ def warn(name, reason, retained):
             print("- " + message, file=out)
 
 
-def resolve(name, app, records):
+def installers(app, release, channel, commit, value, arch_digest=None):
+    """Accept a bot-produced manifest only for this exact release and commit."""
+    entry = asset(release, "release-manifest.json")
+    require(0 < entry["size"] <= 65536 and type(entry["id"]) is int, "Invalid manifest size")
+    repo = app["repository"]
+    data = gh("api", f"repos/{repo}/releases/assets/{entry['id']}", "-H", "Accept: application/octet-stream")
+    require(entry["digest"] == "sha256:" + hashlib.sha256(data).hexdigest(), "Manifest digest mismatch")
+    manifest = json.loads(data)
+    require((manifest["schema"], manifest["repository"], manifest["channel"], manifest["version"],
+             manifest["commit"]) == (1, repo, channel, value, commit), "Unexpected manifest")
+    if arch_digest:
+        require(manifest["artifacts"]["arch"]["sha256"] == arch_digest, "Arch manifest mismatch")
+    files = {}
+    for platform in app["platforms"]:
+        if platform == "arch":
+            continue
+        item = manifest["artifacts"][platform]
+        name = item["name"]
+        candidate = asset(release, name)
+        require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{1,200}", name)
+                and name.endswith(catalog.FORMATS[platform]) and value in name
+                and candidate["digest"] == "sha256:" + item["sha256"]
+                and type(item["bytes"]) is int and 0 < item["bytes"] == candidate["size"],
+                "Unexpected installer")
+        files[platform] = {key: item[key] for key in ("name", "bytes", "sha256")}
+    return {"version": value, "commit": commit, "files": files}
+
+
+def stable(app):
+    repo = app["repository"]
+    releases = api(repo, "releases?per_page=100")
+    releases = [r for r in releases if not r["prerelease"] and not r["draft"]
+                and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", r["tag_name"])]
+    if not releases:
+        return None
+    release = max(releases, key=lambda r: tuple(map(int, r["tag_name"][1:].split("."))))
+    tag = release["tag_name"]
+    commit = api(repo, "commits/" + tag)["sha"]
+    require(release["author"]["login"] == "github-actions[bot]" and re.fullmatch("[a-f0-9]{40}", commit),
+            "Untrusted stable release")
+    runs = api(repo, "actions/workflows/release.yml/runs?event=push&head_sha=" + commit)
+    require(any(run["head_repository"]["id"] == app["repository_id"] and run["head_sha"] == commit
+                and run["head_branch"] == tag and run["event"] == "push"
+                and run["path"] == ".github/workflows/release.yml" and run["conclusion"] == "success"
+                for run in runs["workflow_runs"]), "Missing stable build")
+    return installers(app, release, "stable", commit, tag[1:])
+
+
+def channels(app, release, item):
+    result = {}
+    for channel in app.get("channels", []):
+        try:
+            if channel == "rolling":
+                value = release["name"].removeprefix("Rolling ")
+                result[channel] = installers(app, release, channel, item["commit"], value, item["sha256"])
+            elif channel == "stable":
+                verified = stable(app)
+                if verified:
+                    result[channel] = verified
+        except SOURCE_ERRORS as error:
+            print(f"::warning::{app['package']}: {channel} installers unavailable ({type(error).__name__})")
+    return result
+
+
+def resolve(name, app, records, web=None):
     previous_item = records[0][0] if records else None
     if app.get("paused"):
         return previous_item, False
@@ -162,7 +227,9 @@ def resolve(name, app, records):
                 require(version_order(item) > version_order(previous_item),
                         "Downgrade or changed release at the same version")
             fetch(app, release, item)
-            return item, True
+        if web is not None and app.get("channels"):
+            web.update(channels(app, release, item))
+        return item, item != previous_item
     except SOURCE_ERRORS as error:
         warn(name, type(error).__name__, bool(records))
     return previous_item, False
@@ -188,12 +255,15 @@ def prepare():
     for name, app in apps.items():
         # Corruption in the central archive is always fatal.
         records = previous(name, app, releases)
-        item, new = resolve(name, app, records)
+        web = {}
+        item, new = resolve(name, app, records, web)
         if not item:
             continue
         keep = records[:3 if new else 4]
         pending[name] = keep
         plan[name] = {"current": item, "new": new, "old": [v for v, _ in keep]}
+        if web:
+            plan[name]["installers"] = web
         print(name, item, "new" if new else "unchanged")
     require(plan, "No verified application to distribute")
     changed = force or any(p["new"] for p in plan.values())
@@ -201,6 +271,12 @@ def prepare():
         changed = not deployed.healthy(deployed_state(apps, releases), full=True)
         if changed:
             print("::warning::Rebuilding Pages from signed releases")
+        elif any(app.get("channels") for app in apps.values()):
+            try:
+                live = deployed.get("catalog.json", base="https://t3-project.github.io/packages/")
+                changed = live != catalog.listing(plan, apps).encode()
+            except deployed.ERRORS:
+                changed = True
     if changed or os.getenv("GITHUB_EVENT_NAME") not in ("schedule", "workflow_dispatch"):
         for name, keep in pending.items():
             for old, entry in keep:
@@ -223,6 +299,7 @@ def drop_invalid(rejected):
         (WORK / filename(name, entry["current"]["version"])).unlink()
         warn(name, "invalid package metadata", bool(entry["old"]))
         if entry["old"]:
+            entry.pop("installers", None)
             entry.update(current=entry["old"][0], new=False)
         else:
             del plan[name]

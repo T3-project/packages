@@ -28,8 +28,14 @@ CATALOG = {"tier", "category", "display_name", "description", "platforms", "chan
 
 
 def validate_catalog(app):
-    if not CATALOG.intersection(app):
+    if not CATALOG.intersection(app) and "artwork" not in app:
         return  # Existing Arch-only integrations have no SDK subscription.
+    if "artwork" in app:
+        images = app["artwork"]
+        require(isinstance(images, dict) and set(images) == {"icon", "preview"}
+                and all(isinstance(path, str) and ".." not in path and
+                        re.fullmatch(r"(?:[a-zA-Z0-9_.-]+/)*[a-zA-Z0-9_-]+\.png", path)
+                        for path in images.values()), "Invalid artwork paths")
     require(CATALOG <= app.keys(), "Missing catalog metadata")
     require(app["tier"] in TIERS and type(app["paused"]) is bool, "Invalid tier or pause flag")
     require(re.fullmatch("[a-z][a-z0-9-]{0,47}", app["category"]), "Invalid category")
@@ -56,7 +62,7 @@ def registry(path=ROOT / "config/applications.json"):
         validate_catalog(app)
         if "bootstrap_sha256" in app:
             require(re.fullmatch("[a-f0-9]{64}", app["bootstrap_sha256"]), "Invalid bootstrap")
-        require(set(app) - CATALOG - {"bootstrap_sha256"} == {"package", "repository", "architecture", "channel",
+        require(set(app) - CATALOG - {"bootstrap_sha256", "artwork"} == {"package", "repository", "architecture", "channel",
                              "format", "enabled", "repository_id"}, "Unexpected fields")
         name = app["package"]
         require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", name) and name not in result,

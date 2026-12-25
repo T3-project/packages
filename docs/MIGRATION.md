@@ -2,9 +2,9 @@
 
 ## Người dùng
 
-Giữ kho đang hoạt động đến khi T3 công bố cutover. Nếu URL trước transfer trả 404, đổi riêng Server trong khối [rs-notes] thành `https://t3-project.github.io/rs_notes/$arch`. Giữ yêu cầu chữ ký.
+Kho [rs-notes] đã ngừng nhận phiên bản mới. Kho [t3] giữ nguyên tên gói và hỗ trợ nâng cấp trực tiếp. Giữ yêu cầu chữ ký.
 
-Sau thông báo, chạy [installer](ARCH_INSTALL.md). Nó nhận diện cả URL trước và sau transfer, kiểm tra gói mới rồi hỏi trước khi vô hiệu hóa khối cũ. Từ chối để giữ nguyên. Trường hợp server tùy chỉnh hoặc khối nằm trong file Include, kiểm tra thủ công. Không gỡ rs-notes. Tên gói và identifier dev.moc.notes giữ nguyên.
+Chạy [installer](ARCH_INSTALL.md). Nó nhận diện cả URL trước và sau transfer, kiểm tra gói mới rồi hỏi trước khi vô hiệu hóa khối cũ. Từ chối để giữ nguyên. Trường hợp server tùy chỉnh hoặc khối nằm trong file Include, kiểm tra thủ công. Không gỡ rs-notes. Tên gói và identifier dev.moc.notes giữ nguyên.
 
 Để quay lại khi kho trước vẫn hoạt động, đối chiếu backup được in khi cài với /etc/pacman.conf hiện tại. Dùng sudoedit để phục hồi riêng khối cũ, sửa URL sau transfer nếu cần và vô hiệu hóa [t3] nếu muốn ngừng mọi ứng dụng T3. Không ghi đè thay đổi khác. Kiểm tra bằng `pacman-conf --repo-list`. Không xóa khóa dùng chung.
 
