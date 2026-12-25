@@ -6,13 +6,13 @@
 
 | Cơ chế | Quyền và đánh đổi |
 | --- | --- |
-| [Schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) | Chọn làm đường chính. Đọc release công khai mỗi 30 phút, có thể trễ hoặc bỏ qua bản trung gian nếu rolling đổi liên tiếp. |
-| [workflow_dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) | Chủ dự án chạy trong giao diện packages. Nếu ứng dụng gọi API cần Actions write ở đích. |
+| [Schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) | Dự phòng khi mất thông báo. Đọc release công khai theo lịch 30 phút, có thể trễ hoặc bỏ qua bản trung gian nếu rolling đổi liên tiếp. |
+| [workflow_dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) | Đường chính sau khi cấu hình App. Gửi ID nguồn sau khi phát hành thành công. Chủ dự án có thể chạy lại trong giao diện packages. |
 | [repository_dispatch](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event) | Cần Contents write ở đích. Không mở endpoint nhận URL hoặc binary từ payload. |
-| GitHub App | Có thể cấp installation token ngắn hạn giới hạn repo nếu sau này cần push notification. Phải bảo vệ khóa App. |
+| GitHub App | Token ngắn hạn theo OIDC, chỉ Actions write ở đích. Xem [thiết lập](AUTOMATION.md). |
 | Fine-grained PAT | Có thể giới hạn repo và quyền nhưng phụ thuộc tài khoản, thời hạn và luân chuyển. Chưa cần dùng. |
 
-Không cấp token ghi chéo repo. Lịch chạy và thao tác thủ công cùng đọc trạng thái mới nhất. Nếu một nguồn đang phát hành hoặc không xác minh được, cả snapshot dừng, Pages cũ vẫn phục vụ.
+Không lưu token ghi chéo repo dài hạn. Mọi lượt chạy đều kiểm tra lại registry. Nếu một nguồn đang phát hành hoặc không xác minh được, giữ bản đã ký trước của nguồn đó và tiếp tục với các ứng dụng khác. Nếu lỗi ở kho lịch sử chung, sai chữ ký hoặc một nguồn mới thay đổi sau khi chốt snapshot thì dừng công bố.
 
 ## Tính nhất quán
 
