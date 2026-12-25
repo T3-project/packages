@@ -1,4 +1,5 @@
 """Only read from configured repositories. Never execute release content."""
+import deployed
 import hashlib
 import json
 import os
@@ -108,6 +109,25 @@ def previous(name, app, releases):
                   reverse=True)
 
 
+def deployed_state(apps, releases):
+    expected = {}
+    for name, app in apps.items():
+        records = previous(name, app, releases)
+        if records:
+            item, release = records[0]
+            sig = filename(name, item["version"]) + ".sig"
+            expected[name] = dict(item, signature=asset(release, sig)["digest"][7:])
+    return expected
+
+
+def verify():
+    releases = history()
+    guard(os.environ["EXPECTED"])
+    require(state(releases) == os.environ["EXPECTED"], "Superseded deployment")
+    require(deployed.healthy(deployed_state(registry(), releases), full=True, attempts=6),
+            "Pages does not serve the signed release")
+
+
 def prepare():
     WORK.mkdir()
     releases = history()
@@ -125,6 +145,10 @@ def prepare():
         plan[name] = {"current": item, "new": not same, "old": [v for v, _ in keep]}
         print(name, item, "new" if not same else "unchanged")
     changed = any(p["new"] for p in plan.values())
+    if not changed and os.getenv("GITHUB_EVENT_NAME") == "schedule":
+        changed = not deployed.healthy(deployed_state(apps, releases), full=True)
+        if changed:
+            print("::warning::Rebuilding Pages from signed releases")
     if changed or os.getenv("GITHUB_EVENT_NAME") != "schedule":
         for name, (release, keep) in pending.items():
             if plan[name]["new"]:
@@ -176,4 +200,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "guard":
         guard(os.environ["EXPECTED"])
     else:
-        {"prepare": prepare, "archive": archive}[sys.argv[1]]()
+        {"prepare": prepare, "archive": archive, "verify": verify}[sys.argv[1]]()
