@@ -19,6 +19,13 @@ Arch SHA256 <64 hex characters>
 ```json
 {
   "package": "example",
+  "display_name": "Example",
+  "description": "Ứng dụng minh họa.",
+  "tier": "balanced",
+  "category": "productivity",
+  "platforms": ["arch", "windows", "deb", "rpm"],
+  "channels": ["rolling", "stable"],
+  "paused": false,
   "repository": "T3-project/example",
   "repository_id": 123456,
   "architecture": "x86_64",
@@ -27,3 +34,10 @@ Arch SHA256 <64 hex characters>
   "enabled": true
 }
 ```
+
+
+## Danh mục và SDK
+
+Chọn tier theo SDK thực tế của ứng dụng gồm lightweight, balanced, power hoặc heavy. Chỉ khai báo nền tảng và kênh mà ứng dụng hỗ trợ. Phiên bản hiển thị lấy từ bản phát hành đã xác minh. Mỗi mục hiện cần rolling và Arch x86_64. Giữ nguyên repository ID khi đổi tên.
+
+Đặt paused thành true để giữ nguyên bản đã ký mà không đọc bản mới, đồng thời tạm ngừng nhận thông báo SDK. Đặt enabled thành false để gỡ khỏi danh mục và snapshot lần tới. Không được gỡ toàn bộ nguồn đang bật. Mục cũ thiếu cả nhóm thông tin danh mục vẫn được xử lý như nguồn Arch độc lập.
