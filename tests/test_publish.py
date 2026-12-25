@@ -91,8 +91,13 @@ class Publication(unittest.TestCase):
                     patch.object(sync, "previous", return_value=records), patch.object(sync, "fetch") as fetch, \
                     patch.object(sync, "download") as download:
                 if count is None:
-                    with self.assertRaises(ValueError):
+                    with patch.object(sync, "warn") as warning:
                         sync.prepare()
+                    warning.assert_called_once()
+                    fetch.assert_not_called()
+                    plan = json.loads(Path("work/plan.json").read_text())["rs-notes"]
+                    self.assertEqual(plan["current"], records[0][0])
+                    self.assertFalse(plan["new"])
                     continue
                 sync.prepare()
                 plan = json.loads(Path("work/plan.json").read_text())["rs-notes"]
@@ -118,6 +123,62 @@ class Publication(unittest.TestCase):
             plan = json.loads(Path("work/plan.json").read_text())
             self.assertEqual(plan["other"], dict(current=old, new=False, old=[old]))
             self.assertEqual(plan["rs-notes"], dict(current=new, new=True, old=[old]))
+
+    def test_source_failure_and_first_release_do_not_block_sibling(self):
+        apps = {"rs-notes": self.app, "other": {}, "first": {}}
+        old = dict(version="1.0.0.1-1", sha256="a" * 64)
+        new = dict(version="1.0.0.2-1", sha256="b" * 64)
+        with patch.object(sync, "registry", return_value=apps), patch.object(sync, "history", return_value={}), \
+                patch.object(sync, "previous", side_effect=[[(old, {})], [(old, {})], []]), \
+                patch.object(sync, "source", side_effect=[ValueError(), ({}, new), KeyError()]), \
+                patch.object(sync, "fetch") as fetch, patch.object(sync, "download"), \
+                patch.object(sync, "warn") as warning:
+            sync.prepare()
+            fetch.assert_called_once_with(apps["other"], {}, new)
+            self.assertEqual(warning.call_count, 2)
+        plan = json.loads(Path("work/plan.json").read_text())
+        self.assertEqual(plan["rs-notes"], dict(current=old, new=False, old=[old]))
+        self.assertEqual(plan["other"], dict(current=new, new=True, old=[old]))
+        self.assertNotIn("first", plan)
+
+    def test_rejection_removes_partial_download_and_blocks_downgrade(self):
+        old = dict(version="1.0.0.2-1", sha256="a" * 64)
+        new = dict(version="1.0.0.3-1", sha256="b" * 64)
+        Path("work").mkdir()
+        def broken(repo, release, file):
+            path = Path("work") / file
+            if file == "SHA256SUMS":
+                path.write_text(new["sha256"] + "  ./" + registry.filename("rs-notes", new["version"]))
+                return path
+            path.write_bytes(b"partial")
+            raise ValueError("bad digest")
+        with patch.object(sync, "download", side_effect=broken) as download, \
+                patch.object(sync, "source", side_effect=[({}, new), ({}, dict(new, version="0.9.0.1-1"))]):
+            for _ in range(2):
+                self.assertEqual(sync.resolve("rs-notes", self.app, [(old, {})]), (old, False))
+            self.assertEqual(download.call_count, 2)
+            self.assertEqual(list(Path("work").iterdir()), [])
+
+    def test_invalid_candidate_is_never_signed(self):
+        old = dict(version="1.0.0.1-1")
+        pkg = self.package("rs-notes", "1.0.0.2-1", "aarch64")
+        item = dict(version="1.0.0.2-1", sha256=registry.sha(pkg))
+        Path("work").mkdir()
+        pkg.rename(Path("work") / pkg)
+        plan = {"rs-notes": dict(new=True, current=item, old=[old])}
+        path = Path("work/plan.json")
+        path.write_text(json.dumps(plan))
+        rejected = snapshot.invalid_candidates(plan, {"rs-notes": self.app})
+        self.assertEqual(rejected, ["rs-notes"])
+        sync.drop_invalid(rejected)
+        self.assertFalse((Path("work") / pkg).exists())
+        self.assertEqual(json.loads(path.read_text())["rs-notes"], dict(new=False, current=old, old=[old]))
+
+    def test_corrupt_central_history_is_fatal(self):
+        with patch.object(sync, "history", return_value={}), \
+                patch.object(sync, "previous", side_effect=ValueError("Corrupt history")), \
+                self.assertRaisesRegex(ValueError, "Corrupt history"):
+            sync.prepare()
 
     def test_competing_publications(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/publish.yml").read_text())

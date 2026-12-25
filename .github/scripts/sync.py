@@ -13,7 +13,7 @@ CENTRAL = "T3-project/packages"
 
 
 def gh(*args):
-    return subprocess.check_output(["gh", *args])
+    return subprocess.check_output(["gh", *args], timeout=90)
 
 
 def api(repo, endpoint):
@@ -33,7 +33,7 @@ def download(repo, release, name):
     path = WORK / name
     with path.open("xb") as out:
         subprocess.run(["gh", "api", f"repos/{repo}/releases/assets/{item['id']}",
-                        "-H", "Accept: application/octet-stream"], check=True, stdout=out)
+                        "-H", "Accept: application/octet-stream"], check=True, stdout=out, timeout=180)
     require(path.stat().st_size == item["size"] and "sha256:" + sha(path) == item["digest"],
             "Asset checksum mismatch")
     return path
@@ -73,11 +73,16 @@ def source(app):
 
 def fetch(app, release, record):
     file = filename(app["package"], record["version"])
-    sums = download(app["repository"], release, "SHA256SUMS")
-    lines = [line for line in sums.read_text().splitlines() if line.endswith(file)]
-    require(lines == [record["sha256"] + "  ./" + file], "Missing or ambiguous SHA256SUMS")
-    sums.unlink()
-    download(app["repository"], release, file)
+    try:
+        sums = download(app["repository"], release, "SHA256SUMS")
+        lines = [line for line in sums.read_text().splitlines() if line.endswith(file)]
+        require(lines == [record["sha256"] + "  ./" + file], "Missing or ambiguous SHA256SUMS")
+        download(app["repository"], release, file)
+    except Exception:
+        (WORK / file).unlink(missing_ok=True)
+        raise
+    finally:
+        (WORK / "SHA256SUMS").unlink(missing_ok=True)
 
 
 def history():
@@ -128,6 +133,39 @@ def verify():
             "Pages does not serve the signed release")
 
 
+SOURCE_ERRORS = (ValueError, KeyError, TypeError, AttributeError, IndexError,
+                 subprocess.CalledProcessError, subprocess.TimeoutExpired)
+
+
+def version_order(item):
+    return tuple(map(int, item["version"].removesuffix("-1").split(".")))
+
+
+def warn(name, reason, retained):
+    action = "keeping signed version" if retained else "omitting unverified first version"
+    # Do not emit arbitrary release content as runner commands.
+    message = f"{name}: {reason}, {action}"
+    print("::warning::" + message)
+    if os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+            print("- " + message, file=out)
+
+
+def resolve(name, app, records):
+    previous_item = records[0][0] if records else None
+    try:
+        release, item = source(app)
+        if item != previous_item:
+            if previous_item:
+                require(version_order(item) > version_order(previous_item),
+                        "Downgrade or changed release at the same version")
+            fetch(app, release, item)
+            return item, True
+    except SOURCE_ERRORS as error:
+        warn(name, type(error).__name__, bool(records))
+    return previous_item, False
+
+
 def prepare():
     WORK.mkdir()
     releases = history()
@@ -135,24 +173,23 @@ def prepare():
     pending = {}
     apps = registry()
     for name, app in apps.items():
-        release, item = source(app)
+        # Corruption in the central archive is always fatal.
         records = previous(name, app, releases)
-        same = bool(records) and records[0][0]["version"] == item["version"]
-        if same:
-            require(item == records[0][0], "Same version changed bytes or commit")
-        keep = records[:4 if same else 3]
-        pending[name] = (release, keep)
-        plan[name] = {"current": item, "new": not same, "old": [v for v, _ in keep]}
-        print(name, item, "new" if not same else "unchanged")
+        item, new = resolve(name, app, records)
+        if not item:
+            continue
+        keep = records[:3 if new else 4]
+        pending[name] = keep
+        plan[name] = {"current": item, "new": new, "old": [v for v, _ in keep]}
+        print(name, item, "new" if new else "unchanged")
+    require(plan, "No verified application to distribute")
     changed = any(p["new"] for p in plan.values())
     if not changed and os.getenv("GITHUB_EVENT_NAME") == "schedule":
         changed = not deployed.healthy(deployed_state(apps, releases), full=True)
         if changed:
             print("::warning::Rebuilding Pages from signed releases")
     if changed or os.getenv("GITHUB_EVENT_NAME") != "schedule":
-        for name, (release, keep) in pending.items():
-            if plan[name]["new"]:
-                fetch(apps[name], release, plan[name]["current"])
+        for name, keep in pending.items():
             for old, entry in keep:
                 file = filename(name, old["version"])
                 for path in (file, file + ".sig"):
@@ -162,6 +199,22 @@ def prepare():
     if "GITHUB_OUTPUT" in os.environ:
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             print(f"changed={str(changed).lower()}", file=out)
+
+
+def drop_invalid(rejected):
+    path = WORK / "plan.json"
+    plan = json.loads(path.read_text())
+    for name in rejected:
+        entry = plan[name]
+        require(entry["new"] and name in registry(), "Cannot drop signed history")
+        (WORK / filename(name, entry["current"]["version"])).unlink()
+        warn(name, "invalid package metadata", bool(entry["old"]))
+        if entry["old"]:
+            entry.update(current=entry["old"][0], new=False)
+        else:
+            del plan[name]
+    require(plan, "No valid application left")
+    path.write_text(json.dumps(plan))
 
 
 def guard(expected):
@@ -174,10 +227,14 @@ def archive():
     plan = json.loads((WORK / "plan.json").read_text())
     guard((WORK / "before").read_text())
     apps = registry()
-    require(plan.keys() == apps.keys(), "Unexpected applications")
+    require(plan and plan.keys() <= apps.keys(), "Unexpected applications")
+    archived = history()
     for name, app in apps.items():
-        require(source(app)[1] == plan[name]["current"], "Release moved during synchronization")
-    for name in apps:
+        if name not in plan:
+            require(not previous(name, app, archived), "Missing archived application")
+        elif plan[name]["new"]:
+            require(source(app)[1] == plan[name]["current"], "Release moved during synchronization")
+    for name in plan:
         item = plan[name]["current"]
         if plan[name]["new"]:
             file = filename(name, item["version"])
@@ -187,8 +244,8 @@ def archive():
                "-R", CENTRAL, "--notes", json.dumps(item, sort_keys=True),
                "--title", tag, "--latest=false", "--target", os.environ["GITHUB_SHA"])
     releases = history()
-    for name, app in registry().items():
-        latest, release = previous(name, app, releases)[0]
+    for name in plan:
+        latest, release = previous(name, apps[name], releases)[0]
         require(latest == plan[name]["current"], "Unexpected latest release")
         sig = filename(name, latest["version"]) + ".sig"
         require(asset(release, sig)["digest"] == "sha256:" + sha(WORK / sig), "Signature changed")
@@ -197,7 +254,9 @@ def archive():
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "guard":
+    if sys.argv[1] == "filter":
+        drop_invalid(json.load(sys.stdin))
+    elif sys.argv[1] == "guard":
         guard(os.environ["EXPECTED"])
     else:
         {"prepare": prepare, "archive": archive, "verify": verify}[sys.argv[1]]()

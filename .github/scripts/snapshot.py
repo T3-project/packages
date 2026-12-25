@@ -38,7 +38,7 @@ def metadata(pkg, name, ver):
     for key, expected in {"pkgname": name, "pkgver": ver, "arch": "x86_64"}.items():
         require([line for line in fields if line.startswith(key + " = ")] == [f"{key} = {expected}"],
                 "Unexpected " + key)
-    subprocess.run(["pacman", "-Qip", pkg], check=True)
+    subprocess.run(["pacman", "-Qip", pkg], check=True, stdout=subprocess.DEVNULL)
     paths = output("pacman", "-Qlp", pkg).splitlines()
     require(paths and all(p.startswith(name + " /usr/") and ".." not in Path(p).parts
                           for p in paths), "Only packages under /usr are supported")
@@ -51,8 +51,23 @@ def verify(pkg):
     require(valid == [PIN], "Invalid package signer")
 
 
+def invalid_candidates(plan, apps):
+    rejected = []
+    for name, entry in plan.items():
+        if entry["new"]:
+            require(name in apps, "Unregistered application")
+            ver = entry["current"]["version"]
+            pkg = WORK / filename(name, ver)
+            require(sha(pkg) == entry["current"]["sha256"], "Staging checksum mismatch")
+            try:
+                metadata(pkg, name, ver)
+            except (ValueError, subprocess.CalledProcessError):
+                rejected.append(name)
+    return rejected
+
+
 def validate(plan, apps, signed):
-    require(plan.keys() == apps.keys(), "Application set changed")
+    require(plan and plan.keys() <= apps.keys(), "Application set changed")
     expected = {"before", "plan.json"}
     current = {}
     for name, entry in plan.items():
@@ -128,6 +143,9 @@ if __name__ == "__main__":
         apps = registry()
         if sys.argv[1] != "config":
             plan = json.loads((WORK / "plan.json").read_text())
+            if sys.argv[1] == "candidates":
+                print(json.dumps(invalid_candidates(plan, apps)))
+                sys.exit(0)
             current = validate(plan, apps, sys.argv[1] == "build")
             if sys.argv[1] == "build":
                 assemble(current, apps)
