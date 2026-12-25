@@ -1,0 +1,37 @@
+name: Pacman migration
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - install.sh
+      - tests/arch.sh
+      - tests/live_fixture.py
+      - .github/workflows/migration.yml
+      - .github/scripts/snapshot.py
+      - keys/t3.asc
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify and install the signed Notes release in a disposable Arch container
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker build -t t3 .github/scripts
+          python3 -B tests/live_fixture.py
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/fixture:/fixture:ro" t3 bash -ec '
+            cd /root
+            cp -r /fixture/site .
+            pacman-key --init
+            pacman-key --populate archlinux
+            T3_DISPOSABLE=yes bash /src/tests/arch.sh
+          '
