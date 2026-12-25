@@ -3,7 +3,7 @@
 ## Thiết lập
 
 1. Cho phép GitHub Actions, bảo vệ main và review thay đổi workflow, scripts, khóa và registry. Chọn **Settings → Pages → Source → GitHub Actions**. Giới hạn environment github-pages ở nhánh main theo [hướng dẫn Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
-2. Cấu hình [hai signing secrets](SIGNING.md) tại packages. Kiểm tra workflow **Validate**. Không đặt token ghi chéo repository.
+2. Cấu hình [hai signing secrets](SIGNING.md) tại packages. Kiểm tra workflow **Validate**. Thiết lập [OIDC cho các workflow liên repo](AUTOMATION.md).
 3. Chỉ sau khi được phép phát hành, đặt repository variable `T3_PUBLISH=true`. Việc này cho phép cả lịch tự động. Chạy **Actions → T3 Arch repository → Run workflow** trên main. Tránh bật biến nếu chưa muốn phát hành. Tắt biến để ngăn các lượt mới, kiểm tra riêng lượt đang chạy.
 4. Kiểm tra Releases, job Pages và các bước [xác nhận HTTPS](MIGRATION.md). Sau khi cập nhật installer, tài liệu trên Pages hoặc registry mà version giữ nguyên, chạy thủ công để dựng lại snapshot.
 
@@ -18,7 +18,7 @@ Các action ghim theo commit. Image Arch ghim theo digest, cập nhật package 
 
 ## Thông báo bản phát hành ứng dụng
 
-Sau khi Release trên main thành công, workflow của ứng dụng dùng GitHub App với quyền Actions write trên packages để gọi workflow_dispatch cho publish.yml trên main. Truyền source_id dưới dạng chuỗi thập phân đúng với repository_id đang bật trong registry. Không truyền URL tải, token, checksum hay phiên bản. Không dùng quyền ghi Contents để kích hoạt kho.
+Sau khi Release trên main hoặc tag phiên bản thành công, workflow của ứng dụng dùng GitHub App với quyền Actions write trên packages để gọi workflow_dispatch cho publish.yml trên main. Truyền source_id dưới dạng chuỗi thập phân đúng với repository_id đang bật trong registry. Không truyền URL tải, token, checksum hay phiên bản. Không dùng quyền ghi Contents để kích hoạt kho.
 
 Workflow kiểm tra lại tất cả nguồn và chỉ ký khi có gói mới. Một lượt đang chạy và một lượt chờ có thể gom nhiều thông báo. Nếu hai lần gọi cùng chỉ đến bản đã phân phối đúng, lần thứ hai không deploy. Lịch định kỳ xử lý mất sự kiện. Để trống source_id khi chạy thủ công để buộc dựng lại snapshot, kể cả khi chỉ thay đổi website.
 
@@ -36,19 +36,7 @@ scratch=$(mktemp -d)
 )
 ```
 
-Trước lần phát hành đầu tiên, khi chỉ có rs-notes và rolling vẫn chứa chữ ký cũ, có thể dựng snapshot thử từ đúng chữ ký đó. Không gắn thư mục hệ thống host vào container. Bước pacman-key --init khởi tạo keyring Pacman nội bộ của container.
-
-```bash
-gh release download rolling -R T3-project/rs_notes -p "$(basename "$scratch"/work/*.zst).sig" -D "$scratch/work"
-docker run --rm -v "$src:/src:ro" -v "$scratch/work:/fixture:ro" t3 bash -ec '
-  cd /root
-  cp -r /fixture work
-  python -B /src/.github/scripts/snapshot.py build
-  pacman-key --init
-  pacman-key --populate archlinux
-  T3_DISPOSABLE=yes bash /src/tests/arch.sh
-'
-```
+Để thử bản đang triển khai, chạy Pacman migration trên main. Workflow tải gói và chữ ký đã công bố, kiểm tra chúng và dùng một container Arch tách biệt. Xem [hướng dẫn vận hành](AUTOMATION.md).
 
 Test dùng bản sao file để mô phỏng curl, HTTP loopback cho Pacman và gói local thấp hơn cho nâng cấp. Không thay thế kiểm thử production. Chỉ chạy tests/arch.sh trong container dùng một lần vì nó sửa pacman.conf và cài, gỡ ứng dụng ở đó.
 

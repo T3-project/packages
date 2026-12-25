@@ -41,3 +41,11 @@ Arch SHA256 <64 hex characters>
 Chọn tier theo SDK thực tế của ứng dụng gồm lightweight, balanced, power hoặc heavy. Chỉ khai báo nền tảng và kênh mà ứng dụng hỗ trợ. Phiên bản hiển thị lấy từ bản phát hành đã xác minh. Mỗi mục hiện cần rolling và Arch x86_64. Giữ nguyên repository ID khi đổi tên.
 
 Đặt paused thành true để giữ nguyên bản đã ký mà không đọc bản mới, đồng thời tạm ngừng nhận thông báo SDK. Đặt enabled thành false để gỡ khỏi danh mục và snapshot lần tới. Không được gỡ toàn bộ nguồn đang bật. Mục cũ thiếu cả nhóm thông tin danh mục vẫn được xử lý như nguồn Arch độc lập.
+
+## Kết nối một ứng dụng mới
+
+- Dùng [template độc lập](https://github.com/T3-project/pleiadesUIKit/blob/main/README.md) nếu chọn Balanced. Định danh app phải duy nhất. Giữ dữ liệu và vòng đời lưu của riêng app. Chạy thử khởi động, resize, IME và đóng khi đang lưu trên máy đích.
+- Công bố release-manifest.json cùng SHA256SUMS. Xem [bộ tạo mẫu của Notes](https://github.com/T3-project/rs_notes/blob/main/.github/scripts/release.py). Schema 1 nêu repository, commit SHA đầy đủ, version, channel rolling hoặc stable và artifacts. Mỗi mục arch, windows, deb hoặc rpm cần name, bytes và sha256 chữ thường. Gói Arch dùng dạng 1.2.3.4-1 tương ứng với rolling 1.2.3+4. Với stable dùng version 1.2.3 và tag v1.2.3. Chỉ khai báo các nền tảng đã đóng gói.
+- Cài [hai App và thiết lập OIDC](AUTOMATION.md). Thêm notify-packages.yml và update-sdk.yml cho app Balanced. Điều chỉnh tên, ID, manifest Cargo, gói Arch, kiểm thử và danh sách tệp bot được sửa theo dự án. Tránh sao chép nguyên ID Notes. Mọi app xuất bản cần thông báo cho packages. Chỉ app dùng Balanced nhận sự kiện từ Balanced SDK.
+- Nếu cần hình minh họa, thêm trường artwork gồm icon và preview. Cả hai là đường dẫn PNG tương đối trong repo nguồn, dùng ảnh công khai với dữ liệu mẫu.
+- Đối chiếu registry với fleet.py, chạy dispatch bằng ID thật hai lần, kiểm tra bản ký không nhân đôi và xác minh ứng dụng cũ vẫn nhận cập nhật.
