@@ -16,6 +16,12 @@
 
 Các action ghim theo commit. Image Arch ghim theo digest, cập nhật package bằng pacman -Syu trong image. Dockerfile dùng pacman -Qo kiểm tra nguồn công cụ, gồm repo-add và vercmp từ pacman, cmp từ diffutils, bsdtar từ libarchive, gpg từ gnupg và sha256sum từ coreutils. Lịch có thể trễ. [Concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) cho phép một lượt chạy và một lượt chờ, thay lượt chờ cũ bằng lượt mới. Lượt mới tự đọc lại nguồn. Không đổi concurrency group khi còn lượt cũ.
 
+## Thông báo bản phát hành ứng dụng
+
+Sau khi Release trên main thành công, workflow của ứng dụng dùng GitHub App với quyền Actions write trên packages để gọi workflow_dispatch cho publish.yml trên main. Truyền source_id dưới dạng chuỗi thập phân đúng với repository_id đang bật trong registry. Không truyền URL tải, token, checksum hay phiên bản. Không dùng quyền ghi Contents để kích hoạt kho.
+
+Workflow kiểm tra lại tất cả nguồn và chỉ ký khi có gói mới. Một lượt đang chạy và một lượt chờ có thể gom nhiều thông báo. Nếu hai lần gọi cùng chỉ đến bản đã phân phối đúng, lần thứ hai không deploy. Lịch định kỳ xử lý mất sự kiện. Để trống source_id khi chạy thủ công để buộc dựng lại snapshot, kể cả khi chỉ thay đổi website.
+
 ## Kiểm tra trước khi ký
 
 Chạy [validation](../README.md) và các lệnh sau ở checkout sạch có gh đã đăng nhập và Python 3.11 trở lên. Dùng thư mục tạm để tách dữ liệu tải về. Lệnh prepare chỉ đọc GitHub.
