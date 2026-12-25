@@ -2,7 +2,7 @@
 
 Kho Pacman dùng chung cho ứng dụng T3 Project trên **Arch Linux x86_64**. Thêm `[t3]` một lần, sau đó dùng Pacman để cài và cập nhật từng ứng dụng. Ứng dụng đầu tiên là [rs-notes](https://github.com/T3-project/rs_notes), kênh rolling.
 
-**Đang chuyển đổi.** Chỉ dùng [trang phân phối](https://t3-project.github.io/packages/) sau khi dự án xác nhận đã kiểm tra bản deploy đầu tiên. Trong thời gian chờ, giữ [kho hiện hành](https://github.com/T3-project/rs_notes/blob/main/docs/ARCH_INSTALL.md).
+[Trang tải ứng dụng](https://t3-project.github.io/packages/) tổng hợp gói Arch đã ký và liên kết tới bộ cài đã đối chiếu với manifest từ GitHub Releases. Người dùng kho [rs-notes] cũ hãy [chuyển sang kho chung](docs/MIGRATION.md).
 
 - [Cài đặt và cập nhật](docs/ARCH_INSTALL.md) · [Chuyển kho và hoàn tác](docs/MIGRATION.md)
 - [Kiến trúc](docs/ARCHITECTURE.md) · [CI/CD và khôi phục](docs/CI_CD.md)

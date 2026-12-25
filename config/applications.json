@@ -22,6 +22,10 @@
       "rolling",
       "stable"
     ],
-    "paused": false
+    "paused": false,
+    "artwork": {
+      "icon": "src-tauri/icons/128x128.png",
+      "preview": ".agent-work/ocean/workspace.png"
+    }
   }
 ]

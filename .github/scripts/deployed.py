@@ -21,8 +21,8 @@ ERRORS = (http.client.HTTPException, ValueError, OSError, EOFError, tarfile.TarE
           subprocess.CalledProcessError, urllib.error.URLError)
 
 
-def get(name, limit=LIMIT):
-    url = BASE + name
+def get(name, limit=LIMIT, base=BASE):
+    url = base + name
     request = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
     with urllib.request.urlopen(request, timeout=30) as response:
         require(response.status == 200 and response.url == url, "Unexpected Pages response")

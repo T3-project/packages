@@ -1,5 +1,6 @@
 """Offline Arch validation and repository assembly. No GitHub or signing credentials."""
 import base64
+import catalog
 import json
 import os
 from pathlib import Path
@@ -126,13 +127,7 @@ def assemble(current, apps):
     (SITE / "keys").mkdir()
     shutil.copyfile(KEY, SITE / "keys/t3.asc")
     shutil.copyfile(ROOT / "install.sh", SITE / "install.sh")
-    rows = []
-    for name, ver in current.items():
-        url = "https://github.com/" + apps[name]["repository"]
-        rows.append(f'<li><a href="{url}">{name}</a> <code>{ver}</code> · '
-                    f'<a href="{url}/releases">GitHub Releases</a></li>')
-    page = (ROOT / "index.html").read_text().replace("<!-- applications -->", "\n".join(rows))
-    (SITE / "index.html").write_text(page.replace("<!-- example -->", next(iter(current))))
+    catalog.render(SITE, json.loads((WORK / "plan.json").read_text()), apps)
     require(not any(p.is_symlink() for p in SITE.rglob("*")), "Symlink in Pages")
 
 

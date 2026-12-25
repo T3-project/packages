@@ -1,0 +1,16 @@
+/* Pleiades Balanced · Apache-2.0 · packages/design/tokens.json @ ccb0c74 */
+:root {
+  --bg: light-dark(#e9ecf1,#181b22);
+  --surface: light-dark(#f9fafc,#20242d);
+  --surfaceRaised: light-dark(#ffffff,#282e3a);
+  --text: light-dark(#202532,#eef1f7);
+  --muted: light-dark(#525d71,#aeb8cc);
+  --border: light-dark(#d6dbe4,#363e4d);
+  --controlBorder: light-dark(#848e9f,#68748a);
+  --accent: light-dark(#3159bd,#9cb6ff);
+  --onAccent: light-dark(#ffffff,#202532);
+  --focus: light-dark(#3159bd,#a0baff);
+  --danger: light-dark(#a72335,#ff9fae);
+  --hover: light-dark(#e7ecf5,#30384a);
+  --pressed: light-dark(#d9e2f4,#394764);
+}

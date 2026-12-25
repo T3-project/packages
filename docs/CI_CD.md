@@ -65,3 +65,11 @@ Sai lệch lịch sử trung tâm, chữ ký cũ, thay đổi nguồn đang phá
 - **Gián đoạn upload**. Kiểm tra draft và các asset đã ghi. Không tự xóa hoặc ghi đè. Chủ dự án cần kiểm tra, khôi phục đúng cặp asset và JSON trước khi chạy lại. Release hoàn chỉnh được dùng lại.
 - **Pages lỗi sau khi lưu Release**. Kiểm tra Source, quyền và environment. Khi phiên bản không đổi, lượt theo lịch kiểm tra t3.db, t3.files, SHA-256, chữ ký nhúng và tách rời cùng dữ liệu gói qua HTTPS. Nếu sau hai lần kiểm tra vẫn lệch, workflow dựng lại Pages từ Releases đã ký. Có thể chạy thủ công trên HEAD để phục hồi ngay, kể cả khi artifact hết hạn. Sau deploy, job Pages thử xác minh tối đa sáu lần để chờ cache cập nhật. Nếu vẫn lỗi, job báo thất bại.
 - **Database lỗi hoặc thiếu lịch sử**. Giữ Pages cũ. Kiểm tra từng tag, metadata, cặp gói và chữ ký. Khôi phục đúng byte từ backup đã xác minh. Không reset lịch sử hoặc bỏ qua lỗi. Nếu thay đổi mã gây lỗi, revert qua PR rồi chạy thủ công.
+
+## Trang tải ứng dụng
+
+Trang HTML và catalog.json được sinh ngoại tuyến từ registry và plan.json. Màu của balanced.css lấy từ packages/design/tokens.json của Pleiades, phiên bản nguồn được ghi ở đầu tệp. Không có Tauri hoặc mã JavaScript của ứng dụng trên trang. Bộ lọc là tùy chọn, liên kết tải và hướng dẫn vẫn dùng được khi tắt JavaScript.
+
+Khi cập nhật thông tin ứng dụng, gửi PR sửa config/applications.json. Có thể thêm artwork với hai đường dẫn PNG icon và preview tương đối trong repo ứng dụng. Trang dùng đúng commit của gói Arch. Để đổi mẫu HTML hoặc CSS, sau khi merge chạy publish.yml trên main và để trống source_id. Kiểm tra trang chính, trang ứng dụng, catalog.json, khóa, database và chữ ký sau khi triển khai.
+
+Với Windows, DEB và RPM, chỉ đưa liên kết trực tiếp tới tài sản GitHub khi manifest khớp commit, phiên bản, kênh, tên file, dung lượng và SHA-256 của bản do bot phát hành. Stable cần lượt phát hành thành công từ tag. Kho Pacman chỉ chạy rolling. Khi nguồn lỗi hoặc bị tạm dừng, trang vẫn có gói Arch đã ký cuối và liên kết lịch sử. Theo dõi dung lượng site trước khi thêm ứng dụng lớn, mỗi app có thể giữ bốn phiên bản Arch. Bộ cài khác nằm ở repo ứng dụng.

@@ -1,6 +1,6 @@
 # Cài ứng dụng trên Arch Linux x86_64
 
-Dùng sau khi kho T3 được công bố. Cần Bash, Pacman với keyring đã khởi tạo, pacman-key, pacman-conf, GnuPG, curl, libarchive, diffutils và các công cụ cơ bản của Arch. Dùng tài khoản thường có sudo. Không cần tài khoản GitHub hay công cụ build.
+Cần Bash, Pacman với keyring đã khởi tạo, pacman-key, pacman-conf, GnuPG, curl, libarchive, diffutils và các công cụ cơ bản của Arch. Dùng tài khoản thường có sudo. Không cần tài khoản GitHub hay công cụ build.
 
 ## Thiết lập một lần
 
