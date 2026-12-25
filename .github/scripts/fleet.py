@@ -1,9 +1,11 @@
 """Read-only release inventory for maintainers. No signing or deployment rights."""
+import argparse
 import json
 import re
 import sys
 import tomllib
 
+import automation
 import deployed
 from registry import registry, require, version
 from sync import api, gh, SOURCE_ERRORS
@@ -63,6 +65,10 @@ def report(app, entry, latest):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--automation", action="store_true",
+                        help="also audit repo variables, App grants and deployed notifications")
+    args = parser.parse_args()
     apps = registry()
     latest = api(SDK, "releases/latest")["tag_name"].removeprefix("v")
     live = json.loads(deployed.get("catalog.json", base="https://t3-project.github.io/packages/"))
@@ -81,6 +87,11 @@ def main():
     for name in sorted(entries.keys() - apps.keys()):
         print(name, "unregistered", sep="\t")
         failed = True
+    if args.automation:
+        print("REPOSITORY\tCHECK\tSTATE")
+        for repo, check, state in automation.audit(SDK, apps, entries):
+            print(repo, check, state, sep="\t")
+            failed |= state not in {"enabled", "configured", "sent"}
     return int(failed)
 
 
