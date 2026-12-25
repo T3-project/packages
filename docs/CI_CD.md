@@ -46,6 +46,12 @@ docker run --rm -v "$src:/src:ro" -v "$scratch/work:/fixture:ro" t3 bash -ec '
 
 Test dùng bản sao file để mô phỏng curl, HTTP loopback cho Pacman và gói local thấp hơn cho nâng cấp. Không thay thế kiểm thử production. Chỉ chạy tests/arch.sh trong container dùng một lần vì nó sửa pacman.conf và cài, gỡ ứng dụng ở đó.
 
+## Khi chỉ một ứng dụng lỗi
+
+Workflow ghi cảnh báo và tên gói vào phần tóm tắt nếu nguồn không xác minh được, phiên bản lùi, digest thay đổi hoặc metadata gói mới sai. Nếu đã có bản ký hợp lệ, kho giữ bản đó. Ứng dụng mới lỗi chưa được đưa vào chỉ mục. Các ứng dụng còn lại tiếp tục cập nhật. Kiểm tra nguồn rồi chạy thủ công hoặc chờ lượt tiếp theo.
+
+Sai lệch lịch sử trung tâm, chữ ký cũ, thay đổi nguồn đang phát hành sau khi chốt snapshot hoặc lỗi toàn vẹn staging sẽ dừng lần công bố. Không deploy kho rỗng hay làm mất gói đã lưu vì nguồn tạm thời gián đoạn.
+
 ## Xử lý lỗi
 
 - **Source mismatch, stale hoặc run chưa thành công**. Kiểm tra tag, SHA, tên release, [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs) và quyền đọc repo. Chờ run hoàn tất. Nếu nhánh đã tiến, phát hành từ HEAD mới.

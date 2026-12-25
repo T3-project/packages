@@ -35,6 +35,9 @@ jobs:
         id: snapshot
         run: |
           docker build -t t3 .github/scripts
+          set -o pipefail
+          docker run --rm --network none -v "$PWD:/src:ro" t3 python -B .github/scripts/snapshot.py candidates |
+            python3 -B .github/scripts/sync.py filter
           docker run --rm --network none -v "$PWD:/src:ro" t3 python -B .github/scripts/snapshot.py check
           echo "bundle=history-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           echo "artifact=t3-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
