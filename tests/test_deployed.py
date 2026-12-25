@@ -49,11 +49,38 @@ class Pages(unittest.TestCase):
             sleep.assert_called_once()
             check.assert_called_with(self.expected, True)
 
+    def test_dispatch_only_accepts_registered_id(self):
+        apps = {"example": {"repository_id": 123}}
+        with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", SOURCE_ID=""):
+            self.assertTrue(sync.manual_rebuild(apps))
+            os.environ["SOURCE_ID"] = "123"
+            self.assertFalse(sync.manual_rebuild(apps))
+            for invalid in ["456", "123 ", "https://invalid", "0123"]:
+                os.environ["SOURCE_ID"] = invalid
+                with self.assertRaises(ValueError):
+                    sync.manual_rebuild(apps)
+
+    def test_coalesced_notifications_recheck_all_sources(self):
+        apps = {"one": {"repository_id": 1}, "two": {"repository_id": 2}}
+        old = dict(version="1.0.0.1-1")
+        new = dict(version="1.0.0.2-1")
+        with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", SOURCE_ID="2"), \
+                patch.object(sync, "registry", return_value=apps), \
+                patch.object(sync, "source", return_value=({}, new)), \
+                patch.object(sync, "previous", return_value=[(old, {})]), \
+                patch.object(sync, "history", return_value={}), \
+                patch.object(sync, "download"), patch.object(sync, "fetch") as fetch, \
+                patch.object(sync, "WORK"):
+            os.environ.pop("GITHUB_OUTPUT", None)
+            sync.prepare()
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual([c.args[0] for c in fetch.call_args_list], list(apps.values()))
+
     def test_restore_only_on_drift(self):
         item = self.expected["example"]
-        for ok in (True, False):
-            with patch.dict(os.environ, GITHUB_EVENT_NAME="schedule"), \
-                    patch.object(sync, "registry", return_value={"example": {}}), \
+        for event, ok in [("schedule", True), ("schedule", False), ("workflow_dispatch", True)]:
+            with patch.dict(os.environ, GITHUB_EVENT_NAME=event, SOURCE_ID="1"), \
+                    patch.object(sync, "registry", return_value={"example": {"repository_id": 1}}), \
                     patch.object(sync, "source", return_value=({}, item)), \
                     patch.object(sync, "previous", return_value=[(item, {})]), \
                     patch.object(sync, "history", return_value={}), \

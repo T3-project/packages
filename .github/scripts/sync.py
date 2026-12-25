@@ -166,12 +166,23 @@ def resolve(name, app, records):
     return previous_item, False
 
 
+def manual_rebuild(apps):
+    source_id = os.environ.get("SOURCE_ID", "")
+    if source_id:
+        require(any(str(app["repository_id"]) == source_id for app in apps.values()),
+                "Unknown or disabled source")
+    # A notification is a wake-up hint only. Never trust a supplied URL or version.
+    # Re-read every source because GitHub can replace an older pending dispatch.
+    return os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" and not source_id
+
+
 def prepare():
     WORK.mkdir()
     releases = history()
     plan = {}
     pending = {}
     apps = registry()
+    force = manual_rebuild(apps)
     for name, app in apps.items():
         # Corruption in the central archive is always fatal.
         records = previous(name, app, releases)
@@ -183,12 +194,12 @@ def prepare():
         plan[name] = {"current": item, "new": new, "old": [v for v, _ in keep]}
         print(name, item, "new" if new else "unchanged")
     require(plan, "No verified application to distribute")
-    changed = any(p["new"] for p in plan.values())
-    if not changed and os.getenv("GITHUB_EVENT_NAME") == "schedule":
+    changed = force or any(p["new"] for p in plan.values())
+    if not changed and os.getenv("GITHUB_EVENT_NAME") in ("schedule", "workflow_dispatch"):
         changed = not deployed.healthy(deployed_state(apps, releases), full=True)
         if changed:
             print("::warning::Rebuilding Pages from signed releases")
-    if changed or os.getenv("GITHUB_EVENT_NAME") != "schedule":
+    if changed or os.getenv("GITHUB_EVENT_NAME") not in ("schedule", "workflow_dispatch"):
         for name, keep in pending.items():
             for old, entry in keep:
                 file = filename(name, old["version"])
