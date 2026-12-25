@@ -3,6 +3,7 @@ import base64
 import hashlib
 import http.client
 import io
+import shutil
 from pathlib import Path
 import subprocess
 import tarfile
@@ -64,7 +65,7 @@ def check_index(data, kind, expected):
     require(not missing, "Incomplete t3." + kind)
 
 
-def verify_payload(key, file, item):
+def verify_payload(key, file, item, destination=None):
     signature = get(file + ".sig", 1024**2)
     require(hashlib.sha256(signature).hexdigest() == item["signature"], "Wrong detached signature")
     with tempfile.TemporaryDirectory() as scratch:
@@ -87,6 +88,16 @@ def verify_payload(key, file, item):
                                           "--status-fd=1", sig, package], text=True)
         require([s.split()[-1] for s in status.splitlines() if s.startswith("[GNUPG:] VALIDSIG ")]
                 == [PIN], "Invalid package signer")
+        if destination:
+            shutil.copyfile(package, destination / file)
+            shutil.copyfile(sig, destination / (file + ".sig"))
+
+
+def keyring(scratch):
+    key = Path(scratch) / "public.gpg"
+    subprocess.run(["gpg", "--batch", "--homedir", scratch, "--dearmor", "--output",
+                    key, ROOT / "keys/t3.asc"], check=True)
+    return key
 
 
 def check(expected, full=False):
@@ -95,9 +106,7 @@ def check(expected, full=False):
         check_index(get("t3." + kind), kind, expected)
     if full:
         with tempfile.TemporaryDirectory() as scratch:
-            key = Path(scratch) / "public.gpg"
-            subprocess.run(["gpg", "--batch", "--homedir", scratch, "--dearmor", "--output",
-                            key, ROOT / "keys/t3.asc"], check=True)
+            key = keyring(scratch)
             for name, item in expected.items():
                 verify_payload(key, filename(name, item["version"]), item)
 

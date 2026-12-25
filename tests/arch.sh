@@ -30,7 +30,7 @@ cp "$db" "$db.orig"
 mkdir -p tamper
 bsdtar -xf "$db" -C tamper
 sed -i '/^%PGPSIG%$/{n;s/^..../AAAA/;}' tamper/*/desc
-(cd tamper && bsdtar -czf ../"$db" rs-notes-*)
+(cd tamper && bsdtar -czf ../"$db" -- *)
 reject signature
 mv "$db.orig" "$db"
 if ! pacman-key --list-keys EB2A222EDC43DDBF276A0DAF99BBEA16A5241423 >/dev/null 2>&1; then
@@ -53,6 +53,9 @@ use_local() { sed -i 's|https://t3-project.github.io/packages/|http://127.0.0.1:
 use_local
 pacman -Syu rs-notes --noconfirm
 pacman -Qk rs-notes
+test -x /usr/bin/rs_notes
+ldd /usr/bin/rs_notes | tee /tmp/libraries
+! grep -q "not found" /tmp/libraries || exit 1
 mkdir -p /home/test/notes /home/test/.local/share/dev.moc.notes
 echo 'unchanged' >/home/test/notes/test.md
 echo data >/home/test/.local/share/dev.moc.notes/test
@@ -87,6 +90,9 @@ CONF
   install_repo <<< y
   if pacman-conf --repo-list | grep -Fx rs-notes; then exit 1; fi
   grep -Fx '# preserve this' /etc/pacman.conf
+  cp /etc/pacman.conf migrated.conf
+  install_repo </dev/null
+  cmp migrated.conf /etc/pacman.conf
   pacman -Q rs-notes | grep -Fx 'rs-notes 0.1.7.1-1'
 done
 use_local
