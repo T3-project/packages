@@ -44,6 +44,8 @@ class Downloads(unittest.TestCase):
             site = Path(tmp)
             catalog.render(site, plan, {"example": self.app})
             self.assertEqual(json.loads((site / "catalog.json").read_text())[0]["installers"], channels)
+            self.assertEqual((site / "LICENSE-pleiades").read_bytes(),
+                             (registry.ROOT / "third_party/pleiades/LICENSE").read_bytes())
             html = (site / "example.html").read_text()
             self.assertIn("example-1.2.3%2B4-setup.exe", html)
             self.assertIn(self.exe["sha256"], html)

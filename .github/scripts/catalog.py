@@ -53,8 +53,9 @@ def links(entry):
 def render(site, plan, apps):
     payload = listing(plan, apps)
     (site / "catalog.json").write_text(payload)
-    for asset in ("catalog.css", "catalog.js", "balanced.css", "LICENSE-pleiades"):
+    for asset in ("catalog.css", "catalog.js", "balanced.css"):
         shutil.copyfile(ROOT / asset, site / asset)
+    shutil.copyfile(ROOT / "third_party/pleiades/LICENSE", site / "LICENSE-pleiades")
     shell = (ROOT / "index.html").read_text()
     def page(file, title, content, example):
         text = shell.replace("<!-- title -->", escape(title)).replace("<!-- example -->", example)

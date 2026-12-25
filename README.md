@@ -27,3 +27,7 @@ docker run --rm -v "$PWD:/src:ro" t3 bash -ec '
   python -B -m unittest discover -s tests -v
 '
 ```
+
+## Thành phần Pleiades
+
+Các màu trong balanced.css lấy từ Pleiades Balanced SDK của T3 Project. [Bản sao Apache-2.0](third_party/pleiades/LICENSE) đi kèm phần SDK đó. Việc sử dụng các thành phần SDK không thay đổi giấy phép của mã phân phối, ứng dụng hoặc các bộ cài.
