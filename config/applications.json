@@ -27,5 +27,25 @@
       "icon": "src-tauri/icons/128x128.png",
       "preview": ".agent-work/ocean/workspace.png"
     }
+  },
+  {
+    "package": "rs-calculator",
+    "repository": "T3-project/rs_calculator",
+    "repository_id": 1511450057,
+    "architecture": "x86_64",
+    "channel": "rolling",
+    "format": "pkg.tar.zst",
+    "enabled": true,
+    "tier": "lightweight",
+    "category": "productivity",
+    "display_name": "Calculator",
+    "description": "Máy tính ngoại tuyến với hàm khoa học, tài chính, phép toán bit và chuyển đổi đơn vị.",
+    "platforms": [
+      "arch"
+    ],
+    "channels": [
+      "rolling"
+    ],
+    "paused": false
   }
 ]

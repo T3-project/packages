@@ -46,7 +46,7 @@ Bảng đầu kiểm tra phiên bản. Bảng sau đối chiếu công tắc xu�
 
 | Biểu mẫu | Cài vào repo đích | Quyền cần ghi | Repo đặt biến Client ID |
 | --- | --- | --- | --- |
-| [T3 Project Dispatch](https://github.com/organizations/T3-project/settings/apps/new?name=T3%20Project%20Dispatch&url=https%3A%2F%2Fgithub.com%2FT3-project%2Fpackages&public=false&webhook_active=false&actions=write) | packages và rs_notes | Actions | T3_APP_CLIENT_ID trong pleiadesUIKit và rs_notes |
+| [T3 Project Dispatch](https://github.com/organizations/T3-project/settings/apps/new?name=T3%20Project%20Dispatch&url=https%3A%2F%2Fgithub.com%2FT3-project%2Fpackages&public=false&webhook_active=false&actions=write) | packages và rs_notes | Actions | T3_APP_CLIENT_ID trong pleiadesUIKit, rs_notes và rs_calculator |
 | [T3 Project SDK Updater](https://github.com/organizations/T3-project/settings/apps/new?name=T3%20Project%20SDK%20Updater&url=https%3A%2F%2Fgithub.com%2FT3-project%2FpleiadesUIKit&public=false&webhook_active=false&contents=write&pull_requests=write) | rs_notes | Contents, Pull requests | T3_UPDATER_CLIENT_ID trong rs_notes |
 
 Trong Settings của tổ chức, vào **Developer settings → Registered GitHub Apps → Edit → Credentials → Workload federation → New policy**. Chọn GitHub Actions, giữ issuer mặc định, nhánh `main` và **Selected events**. Mỗi hàng dưới là một chính sách riêng. Chọn repo nguồn và nhập đường dẫn tệp vào hai trường tương ứng. Workflow khớp chính sách có thể [đổi danh tính OIDC lấy token ngắn hạn](https://github.com/actions/create-github-app-token/tree/acaece7d8da19e4b5d04e168913c70a76932682e#create-a-token-using-github-actions-oidc).
@@ -55,6 +55,7 @@ Trong Settings của tổ chức, vào **Developer settings → Registered GitHu
 | --- | --- | --- | --- |
 | Dispatch | T3-project/pleiadesUIKit | `.github/workflows/notify-consumers.yml` | workflow_run, workflow_dispatch |
 | Dispatch | T3-project/rs_notes | `.github/workflows/notify-packages.yml` | workflow_run |
+| Dispatch | T3-project/rs_calculator | `.github/workflows/notify-packages.yml` | workflow_run |
 | SDK Updater | T3-project/rs_notes | `.github/workflows/update-sdk.yml` | workflow_dispatch, schedule |
 
 Bảo vệ main, workflow phát hành và registry. Không cấp quyền sửa mã ở packages cho bot cập nhật. Không lưu PAT cá nhân, khóa App hay bản sao khóa GPG trong app.
@@ -72,6 +73,7 @@ Sau khi cài và thiết lập chính sách, đặt hai Client ID công khai dư
 ```sh
 gh variable set T3_APP_CLIENT_ID --repo T3-project/pleiadesUIKit --body CLIENT_ID_DIEU_PHOI
 gh variable set T3_APP_CLIENT_ID --repo T3-project/rs_notes --body CLIENT_ID_DIEU_PHOI
+gh variable set T3_APP_CLIENT_ID --repo T3-project/rs_calculator --body CLIENT_ID_DIEU_PHOI
 gh variable set T3_UPDATER_CLIENT_ID --repo T3-project/rs_notes --body CLIENT_ID_CAP_NHAT
 ```
 
