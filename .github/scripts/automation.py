@@ -58,10 +58,10 @@ def notification(repo, commit):
 def audit(sdk, apps, entries):
     active = {name: app for name, app in apps.items() if not app.get("paused")}
     roles = {CENTRAL: ["T3_PUBLISH"]}
-    if any(app.get("tier") == "balanced" for app in active.values()):
+    if any(app.get("tier") in {"balanced", "lightweight"} for app in active.values()):
         roles[sdk] = [DISPATCH]
     for app in active.values():
-        roles[app["repository"]] = [DISPATCH, UPDATE] if app.get("tier") == "balanced" else [DISPATCH]
+        roles[app["repository"]] = [DISPATCH, UPDATE] if app.get("tier") in {"balanced", "lightweight"} else [DISPATCH]
     try:
         installations = pages("orgs/T3-project/installations", "installations")
     except ERRORS:

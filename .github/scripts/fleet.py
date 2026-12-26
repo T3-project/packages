@@ -38,7 +38,31 @@ def consumer_versions(read_at):
     return sorted(versions)
 
 
-def report(app, entry, latest):
+def lightweight_release():
+    pages = json.loads(gh("api", "--paginate", "--slurp", f"repos/{SDK}/releases?per_page=100"))
+    tags = [r["tag_name"] for page in pages for r in page
+            if not r["prerelease"] and not r["draft"] and r["author"]["login"] == "github-actions[bot]"
+            and re.fullmatch(r"lightweight-v[0-9]+\.[0-9]+\.[0-9]+", r["tag_name"])]
+    if not tags:
+        return None
+    tag = max(tags, key=lambda t: tuple(map(int, t.removeprefix("lightweight-v").split("."))))
+    return tag.removeprefix("lightweight-v"), api(SDK, "git/ref/tags/" + tag)["object"]["sha"]
+
+
+def lightweight_pin(read_at):
+    crate = "pleiades-lightweight"
+    manifest = tomllib.loads(read_at("Cargo.toml").decode())["build-dependencies"][crate]
+    lock = tomllib.loads(read_at("Cargo.lock").decode())
+    pkg, = [p for p in lock["package"] if p["name"] == crate]
+    rev = manifest["rev"]
+    url = f"https://github.com/{SDK}.git"
+    require(re.fullmatch("[a-f0-9]{40}", rev) and manifest["git"] == url
+            and manifest["version"] == "=" + pkg["version"]
+            and pkg["source"] == f"git+{url}?rev={rev}#{rev}", "Invalid Lightweight pin")
+    return pkg["version"], rev
+
+
+def report(app, entry, latest, lightweight=None):
     repo = app["repository"]
     if app.get("paused"):
         return ["paused", "-", "-", "-"]
@@ -59,6 +83,11 @@ def report(app, entry, latest):
         versions = consumer_versions(lambda path: read(repo, head, path))
         if versions != [latest]:
             issues.append("sdk")
+    if app.get("tier") == "lightweight":
+        pin = lightweight_pin(lambda path: read(repo, head, path))
+        versions = [pin[0]]
+        if pin != lightweight:
+            issues.append("sdk")
     if set(app.get("platforms", [])) - {"arch"} - entry.get("installers", {}).get("rolling", {}).get("files", {}).keys():
         issues.append("installers")
     return [",".join(issues) or "ok", ",".join(versions) or "-", rolling, current["version"]]
@@ -75,11 +104,15 @@ def main():
     entries = {entry["package"]: entry for entry in live}
     require(len(entries) == len(live), "Duplicate live catalog entry")
     print("Balanced", latest)
+    lightweight = None
+    if any(app.get("tier") == "lightweight" and not app.get("paused") for app in apps.values()):
+        lightweight = lightweight_release()
+        print("Lightweight", lightweight[0] if lightweight else "unreleased")
     print("PACKAGE\tSTATE\tSDK (main)\tROLLING\tARCH (Pages)")
     failed = False
     for name, app in sorted(apps.items()):
         try:
-            row = report(app, entries.get(name), latest)
+            row = report(app, entries.get(name), latest, lightweight)
         except SOURCE_ERRORS + (OSError,) as error:
             row = ["unverified-" + type(error).__name__, "-", "-", "-"]
         print("\t".join([name, *row]))

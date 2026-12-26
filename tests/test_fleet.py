@@ -38,3 +38,21 @@ class Inventory(unittest.TestCase):
         live = dict(repository=repo, arch=dict(commit="old", version="1.0.0.1-1"))
         with patch.object(fleet, "api", side_effect=[{"sha": "new"}, dict(name="Rolling 1.0.0+2", body="")]):
             self.assertEqual(fleet.report(app, live, "0.2.0")[0], "distribution,main,installers")
+
+    def test_lightweight_checks_both_version_and_revision(self):
+        repo = "T3-project/example"
+        app = dict(repository=repo, tier="lightweight", platforms=["arch"])
+        sha = "a" * 40
+        url = f"https://github.com/{fleet.SDK}.git"
+        cargo = (f'[build-dependencies.pleiades-lightweight]\nversion="=0.1.0"\n'
+                 f'git="{url}"\nrev="{sha}"').encode()
+        lock = ('[[package]]\nname="pleiades-lightweight"\nversion="0.1.0"\n'
+                f'source="git+{url}?rev={sha}#{sha}"').encode()
+        entry = dict(repository=repo, arch=dict(commit=sha, version="1.2.3.4-1"))
+        release = dict(name="Rolling 1.2.3+4", body="Source commit " + sha)
+        for rev, expected in [(sha, "ok"), ("b" * 40, "sdk")]:
+            with patch.object(fleet, "api", side_effect=[dict(sha=sha), release]), \
+                    patch.object(fleet, "read", side_effect=[cargo, lock]):
+                self.assertEqual(fleet.report(app, entry, "0.2.0", ("0.1.0", rev))[0], expected)
+        with self.assertRaises(ValueError):
+            fleet.lightweight_pin({"Cargo.toml": cargo, "Cargo.lock": lock.replace(b"#a", b"#b")}.__getitem__)
