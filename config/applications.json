@@ -10,7 +10,7 @@
     "bootstrap_sha256": "87177a9d08126c6fae10523a6ff2fd7764cd487ae97db552ad1a75d9ff98e1f8",
     "tier": "balanced",
     "category": "productivity",
-    "display_name": "rs_notes",
+    "display_name": "Notes",
     "description": "Ghi chú Markdown ngoại tuyến, tìm kiếm và tự lưu trong thư mục bạn chọn.",
     "platforms": [
       "arch",
