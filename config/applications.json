@@ -11,7 +11,7 @@
     "tier": "balanced",
     "category": "productivity",
     "display_name": "Notes",
-    "description": "Ghi chú Markdown ngoại tuyến, tìm kiếm và tự lưu trong thư mục bạn chọn.",
+    "description": "Ghi chú ngoại tuyến với thư viện SQLite, thư mục, thẻ, tìm kiếm và xuất PDF.",
     "platforms": [
       "arch",
       "windows",
